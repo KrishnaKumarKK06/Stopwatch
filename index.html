@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Precision Stopwatch</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+<style>
+[data-theme="dark"] {
+  --bg:          #0c0c10;
+  --bg2:         #13131a;
+  --surface:     #1a1a24;
+  --border:      #2a2a3a;
+  --accent:      #e8c97a;
+  --accent-dim:  #7a6830;
+  --accent-glow: #e8c97a55;
+  --text:        #f0ece0;
+  --text-mid:    #a09880;
+  --text-dim:    #504838;
+  --ring-track:  #222230;
+  --btn-bg:      #1e1e2a;
+  --btn-hover:   #2a2a38;
+  --shadow:      0 32px 80px rgba(0,0,0,0.75);
+  --lap-best:    #6fdd9a;
+  --lap-worst:   #e86060;
+  --tog-bg:      #2a2a38;
+}
+[data-theme="light"] {
+  --bg:          #f2ede4;
+  --bg2:         #ebe4d8;
+  --surface:     #ffffff;
+  --border:      #ddd5c4;
+  --accent:      #b84a2e;
+  --accent-dim:  #8a3520;
+  --accent-glow: #b84a2e44;
+  --text:        #1a1208;
+  --text-mid:    #6b5540;
+  --text-dim:    #c4b89a;
+  --ring-track:  #e8dfd0;
+  --btn-bg:      #f5efe6;
+  --btn-hover:   #ebe1d4;
+  --shadow:      0 24px 60px rgba(100,70,40,0.18);
+  --lap-best:    #2e7d52;
+  --lap-worst:   #b84a2e;
+  --tog-bg:      #ddd5c4;
+}
+
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  font-family: 'DM Mono', monospace;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: background 0.4s, color 0.4s;
+  overflow-x: hidden;
+}
+
+body::before {
+  content:'';
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background:
+    radial-gradient(ellipse 70% 45% at 50% -5%, var(--accent-glow), transparent 65%),
+    radial-gradient(ellipse 50% 35% at 90% 100%, var(--accent-glow), transparent 65%);
+  transition: background 0.5s;
+}
+
+/* ── TOP BAR ── */
+.topbar {
+  position:relative; z-index:10;
+  width:100%; max-width:520px;
+  display:flex; justify-content:space-between; align-items:flex-start;
+  padding: 30px 20px 0;
+}
+
+.brand { display:flex; flex-direction:column; }
+.wordmark {
+  font-family:'Bebas Neue',sans-serif;
+  font-size: 2.2em; letter-spacing:8px;
+  color: var(--accent);
+  filter: drop-shadow(0 0 14px var(--accent-glow));
+  transition: color 0.4s, filter 0.4s;
+  line-height:1;
+}
+.subtitle {
+  font-size:0.5em; letter-spacing:5px; color:var(--text-dim);
+  margin-top:3px; transition:color 0.4s;
+}
+
+/* ── THEME SWITCH ── */
+.theme-row {
+  display:flex; align-items:center; gap:10px; margin-top:6px;
+  cursor:pointer;
+}
+.theme-lbl {
+  font-size:0.55em; letter-spacing:3px;
+  color:var(--text-mid); transition:color 0.4s;
+  min-width:40px; text-align:right;
+}
+.pill {
+  width:52px; height:26px; border-radius:13px;
+  background: var(--tog-bg);
+  border:1.5px solid var(--border);
+  position:relative; transition: background 0.3s, border-color 0.3s;
+}
+.pill.lit { background:var(--accent); border-color:var(--accent); }
+.knob {
+  position:absolute; top:3px; left:3px;
+  width:18px; height:18px; border-radius:50%;
+  background: var(--text-dim);
+  transition:all 0.3s cubic-bezier(.4,0,.2,1);
+  box-shadow:0 2px 5px rgba(0,0,0,0.35);
+}
+.pill.lit .knob { left:29px; background:var(--bg); }
+
+/* ── CLOCK CIRCLE ── */
+.clock-outer-wrap {
+  position:relative; z-index:10;
+  margin: 36px auto 0;
+  width: 320px; height:320px;
+}
+
+.clock-ring {
+  position:absolute; inset:0; border-radius:50%;
+  background: var(--bg2);
+  border:1px solid var(--border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 rgba(255,255,255,0.05),
+    0 0 0 10px var(--bg),
+    0 0 0 12px var(--border);
+  transition: background 0.4s, box-shadow 0.4s;
+}
+
+.clock-svg {
+  position:absolute; inset:0;
+  transform: rotate(-90deg);
+}
+.arc-track { fill:none; stroke:var(--ring-track); stroke-width:10; transition:stroke 0.4s; }
+.arc-prog  {
+  fill:none; stroke:var(--accent); stroke-width:10; stroke-linecap:round;
+  stroke-dasharray:880; stroke-dashoffset:880;
+  filter: drop-shadow(0 0 8px var(--accent-glow));
+  transition: stroke 0.4s, filter 0.4s;
+}
+
+.clock-face {
+  position:absolute; inset:24px; border-radius:50%;
+  background:var(--surface);
+  border:1px solid var(--border);
+  display:flex; flex-direction:column;
+  justify-content:center; align-items:center;
+  box-shadow: inset 0 6px 24px rgba(0,0,0,0.22);
+  transition: background 0.4s, border-color 0.4s;
+}
+
+.face-label {
+  font-size:0.52em; letter-spacing:5px; color:var(--text-dim);
+  text-transform:uppercase; margin-bottom:8px;
+  transition:color 0.4s;
+}
+.face-hms {
+  font-family:'Bebas Neue',sans-serif;
+  font-size:4.5em; letter-spacing:4px; color:var(--text);
+  line-height:1; transition:color 0.3s;
+}
+.face-ms {
+  font-family:'DM Mono',monospace;
+  font-weight:300;
+  font-size:1.1em; letter-spacing:3px;
+  color:var(--accent);
+  filter:drop-shadow(0 0 6px var(--accent-glow));
+  margin-top:4px; transition:color 0.4s, filter 0.4s;
+}
+.face-status {
+  font-size:0.5em; letter-spacing:6px; color:var(--text-dim);
+  margin-top:12px; text-transform:uppercase;
+  transition:color 0.3s;
+}
+.face-status.on { color:var(--accent); animation:pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50%{opacity:0.3;} }
+
+/* Moving needle dot */
+.needle {
+  position:absolute; inset:0; pointer-events:none;
+}
+.needle-dot {
+  position:absolute;
+  width:13px; height:13px; border-radius:50%;
+  background:var(--accent);
+  box-shadow: 0 0 10px var(--accent), 0 0 22px var(--accent-glow);
+  transform:translate(-50%,-50%);
+  transition:background 0.4s, box-shadow 0.4s;
+}
+
+/* Second dots */
+.sec-dots { position:absolute; inset:0; pointer-events:none; }
+
+/* ── BUTTONS ── */
+.controls {
+  position:relative; z-index:10;
+  display:grid; grid-template-columns:1fr 1fr;
+  gap:10px; width:100%; max-width:320px;
+  margin:26px auto 0;
+}
+.btn {
+  font-family:'DM Mono',monospace;
+  font-size:0.68em; letter-spacing:4px; text-transform:uppercase;
+  padding:16px 10px; border-radius:14px;
+  border:1.5px solid var(--border);
+  background:var(--btn-bg); color:var(--text-mid);
+  cursor:pointer; transition:all 0.2s;
+}
+.btn:not(:disabled):hover { background:var(--btn-hover); border-color:var(--accent-dim); color:var(--text); transform:translateY(-2px); }
+.btn:not(:disabled):active { transform:scale(0.97); }
+.btn:disabled { opacity:0.28; cursor:not-allowed; }
+
+.btn-go {
+  background:var(--accent); color:var(--bg);
+  border-color:var(--accent);
+  box-shadow:0 6px 22px var(--accent-glow);
+}
+.btn-go:not(:disabled):hover {
+  background:var(--text); border-color:var(--text); color:var(--bg);
+  box-shadow:0 10px 28px var(--accent-glow); transform:translateY(-2px);
+}
+.btn-halt { border-color:var(--lap-worst); color:var(--lap-worst); }
+.btn-halt:not(:disabled):hover { background:var(--lap-worst); color:var(--bg); border-color:var(--lap-worst); }
+
+/* ── STATS ── */
+.stats {
+  position:relative; z-index:10;
+  width:100%; max-width:320px;
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+  margin:12px auto 0;
+}
+.stat { background:var(--btn-bg); border:1px solid var(--border); border-radius:12px; padding:12px 8px; text-align:center; transition:background 0.4s, border-color 0.4s; }
+.sv { font-family:'Bebas Neue',sans-serif; font-size:1.4em; letter-spacing:2px; color:var(--accent); transition:color 0.4s; }
+.sk { font-size:0.5em; letter-spacing:3px; color:var(--text-dim); margin-top:2px; transition:color 0.4s; }
+
+/* ── SFX ── */
+.sfx-row {
+  position:relative; z-index:10;
+  display:flex; align-items:center; gap:10px; justify-content:center;
+  margin:14px auto 0;
+}
+.sfx-lbl { font-size:0.55em; letter-spacing:3px; color:var(--text-dim); transition:color 0.4s; }
+.sfx-pill { width:38px; height:19px; border-radius:10px; background:var(--tog-bg); border:1px solid var(--border); position:relative; cursor:pointer; transition:background 0.3s; }
+.sfx-pill.on { background:var(--accent); border-color:var(--accent); }
+.sfx-knob { position:absolute; top:2.5px; left:2.5px; width:12px; height:12px; border-radius:50%; background:var(--text-dim); transition:all 0.3s; }
+.sfx-pill.on .sfx-knob { left:22px; background:var(--bg); }
+
+/* ── LAPS ── */
+.laps-section {
+  position:relative; z-index:10;
+  width:100%; max-width:320px;
+  margin:14px auto 20px;
+}
+.laps-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.laps-title { font-size:0.55em; letter-spacing:4px; color:var(--text-dim); transition:color 0.4s; }
+.laps-ctr { font-family:'Bebas Neue',sans-serif; font-size:0.85em; letter-spacing:2px; color:var(--text-dim); transition:color 0.4s; }
+
+.laps-scroll { max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; }
+.laps-scroll::-webkit-scrollbar { width:3px; }
+.laps-scroll::-webkit-scrollbar-track { background:transparent; }
+.laps-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+
+.lap-item {
+  display:grid; grid-template-columns:44px 1fr auto;
+  align-items:center; gap:10px;
+  padding:10px 12px;
+  background:var(--btn-bg); border:1px solid var(--border); border-radius:10px;
+  animation:lapIn 0.2s ease-out;
+  transition:background 0.4s, border-color 0.4s;
+}
+@keyframes lapIn { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:none} }
+.lap-item.best  { border-left:3px solid var(--lap-best); }
+.lap-item.worst { border-left:3px solid var(--lap-worst); }
+.lap-n { font-size:0.58em; letter-spacing:2px; color:var(--text-dim); transition:color 0.4s; }
+.lap-bar-bg { height:3px; background:var(--ring-track); border-radius:2px; overflow:hidden; }
+.lap-bar-fg { height:100%; border-radius:2px; background:var(--accent); transition:background 0.4s; }
+.lap-item.best  .lap-bar-fg { background:var(--lap-best); }
+.lap-item.worst .lap-bar-fg { background:var(--lap-worst); }
+.lap-t { font-family:'Bebas Neue',sans-serif; font-size:1em; letter-spacing:1px; color:var(--text); text-align:right; transition:color 0.4s; }
+.lap-item.best  .lap-t { color:var(--lap-best); }
+.lap-item.worst .lap-t { color:var(--lap-worst); }
+
+/* ── KEYS ── */
+.keys {
+  position:relative; z-index:10;
+  display:flex; justify-content:center; gap:18px;
+  margin: 4px auto 6px;
+  font-size:0.5em; letter-spacing:1px; color:var(--text-dim);
+  transition:color 0.4s;
+}
+.keys kbd { display:inline-block; padding:1px 6px; border:1px solid var(--border); border-radius:4px; color:var(--text-dim); transition:all 0.4s; }
+
+footer {
+  position:relative; z-index:10;
+  padding:16px; font-size:0.5em; letter-spacing:3px; color:var(--text-dim);
+  text-align:center; transition:color 0.4s;
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="wordmark">Precision</div>
+    <div class="subtitle">Timer</div>
+  </div>
+  <div class="theme-row" id="themeRow">
+    <span class="theme-lbl" id="themeLbl">DARK</span>
+    <div class="pill" id="themePill">
+      <div class="knob"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Round clock -->
+<div class="clock-outer-wrap" id="clockWrap">
+  <div class="clock-ring"></div>
+
+  <svg class="clock-svg" viewBox="0 0 320 320">
+    <circle class="arc-track" cx="160" cy="160" r="140"/>
+    <circle class="arc-prog"  cx="160" cy="160" r="140" id="arcProg"/>
+    <g id="secDots"></g>
+  </svg>
+
+  <!-- Needle -->
+  <div class="needle" id="needleWrap">
+    <div class="needle-dot" id="ndot"></div>
+  </div>
+
+  <div class="clock-face">
+    <div class="face-label">Stopwatch</div>
+    <div class="face-hms"    id="faceHMS">00:00:00</div>
+    <div class="face-ms"     id="faceMS">.000</div>
+    <div class="face-status" id="faceSt">Ready</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn btn-go"   id="btnStart">▶ Start</button>
+  <button class="btn btn-halt" id="btnStop"  disabled>⏸ Stop</button>
+  <button class="btn"          id="btnLap"   disabled>◎ Lap</button>
+  <button class="btn"          id="btnReset">↺ Reset</button>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="sv" id="stLaps">0</div><div class="sk">Laps</div></div>
+  <div class="stat"><div class="sv" id="stBest">—</div><div class="sk">Best</div></div>
+  <div class="stat"><div class="sv" id="stAvg">—</div><div class="sk">Avg</div></div>
+</div>
+
+<div class="sfx-row">
+  <span class="sfx-lbl">Sound FX</span>
+  <div class="sfx-pill on" id="sfxPill"><div class="sfx-knob"></div></div>
+</div>
+
+<div class="laps-section">
+  <div class="laps-head">
+    <span class="laps-title">Lap Times</span>
+    <span class="laps-ctr" id="lapCtr">0</span>
+  </div>
+  <div class="laps-scroll" id="lapsScroll"></div>
+</div>
+
+<div class="keys">
+  <span><kbd>Space</kbd> Start / Stop</span>
+  <span><kbd>L</kbd> Lap</span>
+  <span><kbd>R</kbd> Reset</span>
+</div>
+
+<footer>Precision &mdash; Timer &copy; 2026</footer>
+
+<script>
+/* ── AUDIO ── */
+let sfxOn=true, actx=null;
+function AC(){ if(!actx) actx=new(window.AudioContext||window.webkitAudioContext)(); return actx; }
+function tone(hz,type,dur,vol=0.26,env=true){
+  if(!sfxOn) return;
+  try{
+    const c=AC(),o=c.createOscillator(),g=c.createGain();
+    o.connect(g);g.connect(c.destination);
+    o.type=type;o.frequency.value=hz;
+    g.gain.setValueAtTime(vol,c.currentTime);
+    if(env)g.gain.exponentialRampToValueAtTime(0.001,c.currentTime+dur);
+    o.start();o.stop(c.currentTime+dur);
+  }catch(e){}
+}
+function chime(fs,gap=55,d=0.18){fs.forEach((f,i)=>setTimeout(()=>tone(f,'sine',d,0.2),i*gap));}
+const SFX={
+  start:()=>{tone(740,'sine',0.1);setTimeout(()=>tone(1109,'sine',0.14),72);},
+  stop: ()=>{tone(590,'sine',0.12);setTimeout(()=>tone(392,'sine',0.17),78);},
+  lap:  ()=>chime([1046,1318,1567],48),
+  reset:()=>{tone(300,'sawtooth',0.07);setTimeout(()=>tone(200,'sawtooth',0.09),62);},
+  tick: ()=>tone(2200,'square',0.015,0.05),
+  theme:()=>chime([523,659],38,0.09),
+};
+
+/* ── SEC DOTS (12 dots around ring) ── */
+const dotsG=document.getElementById('secDots');
+const CX=160,CY=160,R=140;
+for(let i=0;i<12;i++){
+  const a=(i/12)*Math.PI*2-Math.PI/2;
+  const x=CX+R*Math.cos(a), y=CY+R*Math.sin(a);
+  const c=document.createElementNS('http://www.w3.org/2000/svg','circle');
+  c.setAttribute('cx',x);c.setAttribute('cy',y);c.setAttribute('r','5');
+  c.setAttribute('fill','var(--accent)');
+  c.setAttribute('opacity','0.18');
+  c.dataset.i=i;
+  dotsG.appendChild(c);
+}
+function updateDots(frac){
+  const active=Math.floor(frac*12);
+  dotsG.querySelectorAll('circle').forEach(d=>{
+    d.setAttribute('opacity', parseInt(d.dataset.i)<active ? '0.9' : '0.18');
+  });
+}
+
+/* ── STOPWATCH ── */
+const CIRC=2*Math.PI*140;
+let elapsed=0, t0=0, raf=null, running=false, lastSec=-1, laps=[];
+
+const arcProg = document.getElementById('arcProg');
+const faceHMS = document.getElementById('faceHMS');
+const faceMS  = document.getElementById('faceMS');
+const faceSt  = document.getElementById('faceSt');
+const ndot    = document.getElementById('ndot');
+const btnStart= document.getElementById('btnStart');
+const btnStop = document.getElementById('btnStop');
+const btnLap  = document.getElementById('btnLap');
+const btnReset= document.getElementById('btnReset');
+const lapsScroll=document.getElementById('lapsScroll');
+const lapCtr  = document.getElementById('lapCtr');
+const stLaps  = document.getElementById('stLaps');
+const stBest  = document.getElementById('stBest');
+const stAvg   = document.getElementById('stAvg');
+
+arcProg.style.strokeDasharray = CIRC;
+arcProg.style.strokeDashoffset= CIRC;
+
+function p(n,l=2){return String(Math.floor(n)).padStart(l,'0');}
+function fmt(ms){
+  return {
+    hms:`${p(ms/3600000)}:${p((ms%3600000)/60000)}:${p((ms%60000)/1000)}`,
+    ms:`.${p(ms%1000,3)}`
+  };
+}
+function fmtS(ms){return `${p(ms/60000)}:${p((ms%60000)/1000)}.${p((ms%1000)/10)}`;}
+
+function setNeedle(frac){
+  const angle=frac*Math.PI*2; // 0=top
+  // clock-face center in the 320×320 SVG coordinate = 160,160
+  // needle wraps over the full 320x320 div
+  const r=140;
+  const x=160+r*Math.sin(angle);
+  const y=160-r*Math.cos(angle);
+  // ndot uses transform:translate(-50%,-50%) so set left/top to center it
+  ndot.style.left=x+'px'; ndot.style.top=y+'px';
+}
+
+function frame(){
+  elapsed=Date.now()-t0;
+  const t=fmt(elapsed);
+  faceHMS.textContent=t.hms; faceMS.textContent=t.ms;
+  const frac=(elapsed%60000)/60000;
+  arcProg.style.strokeDashoffset=CIRC*(1-frac);
+  setNeedle(frac);
+  updateDots(frac);
+  const s=Math.floor(elapsed/1000);
+  if(s!==lastSec){lastSec=s;SFX.tick();}
+  raf=requestAnimationFrame(frame);
+}
+
+function start(){
+  if(running)return;
+  t0=Date.now()-elapsed; running=true;
+  raf=requestAnimationFrame(frame);
+  btnStart.disabled=true;btnStop.disabled=false;btnLap.disabled=false;
+  faceSt.textContent='Running'; faceSt.className='face-status on';
+  SFX.start();
+}
+function stop(){
+  if(!running)return;
+  cancelAnimationFrame(raf);running=false;
+  btnStart.disabled=false;btnStop.disabled=true;btnLap.disabled=true;
+  faceSt.textContent='Paused'; faceSt.className='face-status';
+  SFX.stop();
+}
+function doLap(){
+  if(!running)return;
+  const tot=Date.now()-t0;
+  const prev=laps.length?laps[0].total:0;
+  laps.unshift({split:tot-prev,total:tot});
+  renderLaps();statsUp();SFX.lap();
+}
+function reset(){
+  cancelAnimationFrame(raf);running=false;elapsed=0;laps=[];lastSec=-1;
+  faceHMS.textContent='00:00:00';faceMS.textContent='.000';
+  faceSt.textContent='Ready';faceSt.className='face-status';
+  arcProg.style.strokeDashoffset=CIRC; setNeedle(0); updateDots(0);
+  btnStart.disabled=false;btnStop.disabled=true;btnLap.disabled=true;
+  lapsScroll.innerHTML='';lapCtr.textContent='0';
+  stLaps.textContent='0';stBest.textContent='—';stAvg.textContent='—';
+  SFX.reset();
+}
+function renderLaps(){
+  const splits=laps.map(l=>l.split);
+  const minS=Math.min(...splits),maxS=Math.max(...splits);
+  lapsScroll.innerHTML='';
+  laps.forEach((l,i)=>{
+    const ib=l.split===minS&&laps.length>1, iw=l.split===maxS&&laps.length>1;
+    const pct=maxS>0?(l.split/maxS*100):0;
+    const num=laps.length-i;
+    const d=document.createElement('div');
+    d.className='lap-item'+(ib?' best':'')+(iw?' worst':'');
+    d.innerHTML=`<span class="lap-n">L${p(num)}</span><div class="lap-bar-bg"><div class="lap-bar-fg" style="width:${pct}%"></div></div><span class="lap-t">${fmtS(l.split)}</span>`;
+    lapsScroll.appendChild(d);
+  });
+  lapCtr.textContent=laps.length;
+}
+function statsUp(){
+  const n=laps.length;if(!n)return;
+  const sp=laps.map(l=>l.split);
+  stLaps.textContent=n;
+  stBest.textContent=fmtS(Math.min(...sp));
+  stAvg.textContent =fmtS(sp.reduce((a,b)=>a+b,0)/n);
+}
+
+/* ── THEME ── */
+let dark=true;
+const themePill=document.getElementById('themePill');
+const themeLbl =document.getElementById('themeLbl');
+document.getElementById('themeRow').addEventListener('click',()=>{
+  dark=!dark;
+  document.documentElement.setAttribute('data-theme',dark?'dark':'light');
+  themePill.classList.toggle('lit',!dark);
+  themeLbl.textContent=dark?'DARK':'LIGHT';
+  SFX.theme();
+});
+
+/* ── SFX ── */
+const sfxPill=document.getElementById('sfxPill');
+sfxPill.addEventListener('click',()=>{sfxOn=!sfxOn;sfxPill.classList.toggle('on',sfxOn);});
+
+/* ── WIRING ── */
+btnStart.addEventListener('click',start);
+btnStop.addEventListener('click',stop);
+btnLap.addEventListener('click',doLap);
+btnReset.addEventListener('click',reset);
+document.addEventListener('keydown',e=>{
+  if(['Space','KeyL','KeyR'].includes(e.code))e.preventDefault();
+  if(e.code==='Space')running?stop():start();
+  if(e.code==='KeyL'&&running)doLap();
+  if(e.code==='KeyR')reset();
+});
+
+setNeedle(0);
+</script>
+</body>
+</html>
